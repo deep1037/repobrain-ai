@@ -50,4 +50,4 @@ flowchart LR
 
 ## Limitations
 
-The MVP uses an in-memory index and local retrieval; no external LLM or persistent database is included. Run PostgreSQL, FAISS, and an open-source model as the next deployment upgrade.
+The MVP indexes one process in memory and uses TF-IDF embeddings for local semantic retrieval. Set `OPENAI_COMPATIBLE_LLM_URL` to connect an OpenAI-compatible local open-source LLM; without it, chat returns context citations only. PostgreSQL and persistent FAISS/Chroma indexing are deployment upgrades.
