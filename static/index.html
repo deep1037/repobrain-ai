@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RepoBrain AI</title>
+  <link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+  <aside><div class="brand">RB</div><nav><a class="active">Overview</a><a>Repositories</a><a>Search</a><a>Chat</a></nav></aside>
+  <main>
+    <header><div><p>Workspace</p><h1>Repository Intelligence</h1></div><button id="theme">Theme</button></header>
+    <section class="hero"><div><span class="eyebrow">CODEBASE COPILOT</span><h2>Understand any repository</h2><p>Index source, inspect architecture and retrieve cited answers.</p></div>
+      <form id="ingest"><input id="repoUrl" type="url" placeholder="https://github.com/owner/repository" required><button>Analyze repository</button></form>
+    </section>
+    <section class="grid" id="repos"></section>
+  </main>
+  <script src="/ui/app.js"></script>
+</body>
+</html>
