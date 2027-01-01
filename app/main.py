@@ -60,11 +60,11 @@ def repository_id(url: str) -> str:
 
 def validate_github_url(url: str) -> str:
     parsed = urllib.parse.urlparse(url.strip())
-    if parsed.scheme != "https" or parsed.hostname != "github.com":
+    if parsed.scheme != "https" or parsed.netloc.lower() != "github.com" or parsed.query or parsed.fragment or parsed.params:
         raise HTTPException(400, "Only HTTPS GitHub repository URLs are accepted")
     parts = [p for p in parsed.path.strip("/").split("/") if p]
-    if len(parts) < 2:
-        raise HTTPException(400, "Repository URL must include owner and repository")
+    if len(parts) != 2 or not re.fullmatch(r"[A-Za-z0-9-]+", parts[0]) or not re.fullmatch(r"[A-Za-z0-9_.-]+", parts[1]) or parts[1].removesuffix(".git") in {"", ".", ".."}:
+        raise HTTPException(400, "Use a GitHub owner/repository URL")
     return f"https://github.com/{parts[0]}/{parts[1].removesuffix('.git')}.git"
 
 
@@ -101,8 +101,9 @@ def ingest(url: str) -> dict:
     with tempfile.TemporaryDirectory(prefix="repobrain-") as tmp:
         target = Path(tmp) / "repo"
         subprocess.run(
-            ["git", "clone", "--depth", "1", "--filter=blob:none", safe_url, str(target)],
+            ["git", "-c", "credential.helper=", "clone", "--depth", "1", "--filter=blob:none", safe_url, str(target)],
             check=True, timeout=120, capture_output=True,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         )
         chunks = []
         stats = {"files": 0, "lines": 0, "symbols": 0, "languages": {}}
@@ -110,12 +111,12 @@ def ingest(url: str) -> dict:
         for path in target.rglob("*"):
             if len(chunks) >= MAX_FILES:
                 break
-            if not path.is_file() or any(part in IGNORED for part in path.parts):
+            if path.is_symlink() or not path.is_file() or any(part in IGNORED for part in path.relative_to(target).parts):
                 continue
             if path.suffix.lower() not in TEXT_EXTENSIONS:
                 continue
             try:
-                if path.stat().st_size > MAX_FILE_BYTES:
+                if not path.resolve().is_relative_to(target.resolve()) or path.stat().st_size > MAX_FILE_BYTES:
                     continue
                 content = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
@@ -134,7 +135,14 @@ def ingest(url: str) -> dict:
             stats["languages"][language] = stats["languages"].get(language, 0) + 1
     texts = [chunk["content"][:5000] for chunk in chunks]
     vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=20_000) if texts else None
-    vectors = vectorizer.fit_transform(texts) if vectorizer else None
+    vectors = None
+    if vectorizer is not None:
+        try:
+            vectors = vectorizer.fit_transform(texts)
+        except ValueError as exc:
+            if "empty vocabulary" not in str(exc):
+                raise
+            vectorizer = None  # Empty/stop-word-only repos can still use lexical lookup.
     record = {"id": rid, "url": safe_url, "chunks": chunks, "symbols": symbols, "stats": stats,
               "conversations": [], "vectorizer": vectorizer, "vectors": vectors}
     with lock:
